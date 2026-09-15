@@ -1,131 +1,104 @@
 # Automation and Background Tasks
 
-WireLoft uses an internal scheduler and task system to keep managed media current without repeatedly re-indexing everything manually.
+WireLoft performs routine work automatically so you do not have to keep refreshing shows or manually checking every download.
 
-Several jobs solve different lifecycle stages: **discovering a new episode**, **watching an episode that exists but is not final yet**, **refreshing metadata after publication**, **downloading eligible media**, and **verifying files already on disk**.
+For most installations, the defaults are a good balance between keeping content current and avoiding unnecessary Daily Wire requests.
 
-## Scheduler
+## Default automation
 
-The scheduler is enabled by default and uses a thread-pool executor.
+| What WireLoft checks | Default |
+| --- | --- |
+| New episodes on managed shows | Every 30 minutes |
+| Known episodes that are still publishing | Every 2 minutes |
+| Episodes temporarily without usable media | Every 20 minutes |
+| Recent episode metadata | 15m, 30m, 1h, 3h, 6h, 24h, 3d after publication |
+| Download verification | Every 2 hours |
+| Tracked files on disk | Every 10 minutes |
+| Stalled task timeout | 20 minutes without progress |
 
-Default global behavior:
+All of these can be adjusted from **Settings**, but there is usually no need to make them more aggressive.
 
-- scheduler enabled: `true`;
-- maximum workers: `5`;
-- default retries: `3`;
-- retry backoff base: `5` seconds.
+## Finding new episodes
 
-The retry delay uses exponential backoff so repeated transient failures do not immediately hammer the same dependency.
+Every 30 minutes by default, WireLoft checks the shows in your Library for newly known episodes.
 
-Disabling `scheduler.enabled` stops scheduled background jobs. Manual actions can still exist independently, but a disabled scheduler means WireLoft will not perform its normal periodic maintenance.
-
-## New episode discovery
-
-Default schedule:
-
-```text
-*/30 * * * *
-```
-
-WireLoft searches managed shows for newly published/known episodes every 30 minutes by default.
-
-This is the normal job that answers: **Has Daily Wire added a new episode for this show?**
-
-The discovery worker operates on managed shows rather than requiring a full destructive re-index of your library.
+This is the normal automatic discovery process. It does not mean every episode is downloaded; Download Profiles decide what happens after an episode has been found.
 
 ### Sync now
 
-A show's **Sync now** action requests discovery for that particular show immediately. Use it when a new Daily Wire episode is expected but you do not want to wait for the next scheduled pass.
+Use a show's **Sync now** action when you know something new has appeared on The Daily Wire and you do not want to wait for the next scheduled check.
 
-The show sync log records recent attempts and how many new episodes were found, which is useful for distinguishing a scheduler delay from a successful sync that found zero new items.
+The show keeps recent synchronization results so you can see whether WireLoft checked successfully and whether anything new was found.
 
-## Monitoring newly published/live episodes
+## Following live and newly published episodes
 
-Default schedule:
+An episode can become visible before its final media is ready. WireLoft therefore keeps checking recent episodes that are still scheduled, live, processing, or using temporary countdown media.
 
-```text
-*/1 * * * *
-```
+By default, these episodes are rechecked every two minutes. Once the episode settles into its final state, the frequent monitoring stops automatically.
 
-Some episodes are visible before their final media is ready. WireLoft checks these not-yet-final episodes much more frequently—every minute by default.
+Podcast Download Profiles can decide whether they should wait for the final media or download an early countdown version. See [[Download-Profiles]].
 
-This is separate from general discovery. Once WireLoft already knows an episode exists, it can monitor that small set without querying the entire library at the same frequency.
+## Recent metadata updates
 
-## Countdown versus final publication
+The Daily Wire sometimes changes titles, thumbnails, episode numbers, or other information shortly after publication.
 
-Two timing thresholds help WireLoft interpret Daily Wire's publication state:
-
-- **Published countdown after:** 20 minutes.
-- **Published final after:** 180 minutes.
-
-The final threshold cannot be shorter than the countdown threshold.
-
-Podcast Download Profiles can use these stages to decide whether to download an early countdown version and whether to redownload the later final version.
-
-## Metadata refresh after publication
-
-Even after an episode is considered published, metadata such as a title or thumbnail can change. WireLoft therefore schedules targeted metadata refreshes after publication.
-
-Default offsets:
+WireLoft revisits newly published episodes at several gradually increasing intervals:
 
 ```text
-5m,15m,30m,1h,3h,6h,24h
+15m,30m,1h,3h,6h,24h,3d
 ```
 
-This sequence is intentionally an offset list rather than a cron schedule: it says how long after an episode's publication WireLoft should revisit that episode's metadata.
+This keeps recent metadata accurate without repeatedly refreshing the entire historical library.
 
-Values support seconds (`s`), minutes (`m`), hours (`h`), and days (`d`). They must be positive, unique, and strictly increasing.
+## Episodes without usable media
 
-This targeted strategy allows recent/live episodes to settle without repeatedly rechecking the entire historical library.
+Sometimes The Daily Wire lists an episode but does not (yet) provide usable media for it. This can be temporary, so WireLoft does not immediately remove the episode.
 
-## `No Show Today` placeholders
+By default, WireLoft rechecks these episodes every 20 minutes. If usable media returns, the episode becomes available to downloads and RSS profiles again automatically.
 
-Default schedule:
+If an episode remains unavailable and The Daily Wire continues to confirm that it is no longer available, WireLoft can eventually remove the stale entry. The default waiting period is **4 hours**.
+WireLoft only removes episodes after those 4 hours if The Daily Wire does not have them listed on their site either (in other words, if it 404's).
 
-```text
-0 */6 * * *
-```
+On an affected episode page, **Early Delete** lets you request that cleanup immediately instead of waiting for the normal delay. WireLoft still checks the current Daily Wire state before removing it.
 
-WireLoft periodically checks whether Daily Wire's `No Show Today` placeholder state has changed. Those placeholder items are excluded from RSS feeds.
+## Download queue
 
-## Download execution
+Download Profiles and manual actions add work to the central download queue. By default, WireLoft allows up to **5 downloads at once**.
 
-Download Profiles decide eligibility; the global download settings control execution.
+If all download slots are busy, additional downloads remain queued. You can use **Prioritize** on a queued item to make it one of the next downloads selected when a slot opens. Download actions started manually are automatically prioritized.
 
-Defaults:
+See [[Downloads-and-File-Integrity]].
 
-- maximum concurrent downloads: `5`;
-- maximum attempts: `3`;
-- timeout per attempt: `600` seconds;
-- downloaded-video remux to MP4: enabled.
+## Retries and stalled work
 
-See [[Download-Profiles]] and [[Settings#downloads]].
+Background work can fail temporarily because of network problems, upstream errors, storage issues, or other transient conditions. WireLoft automatically retries eligible tasks according to the configured retry settings.
 
-## Download verification
+The default background-task retry count is **3**, with increasing pauses between attempts.
 
-Default verification schedule:
+WireLoft also watches work that is supposed to be making progress. If its progress does not change for **20 minutes** by default, the work is treated as stalled and cancelled rather than being allowed to sit indefinitely.
 
-```text
-0 */2 * * *
-```
+## Download verification and file watching
 
-Every two hours by default, WireLoft runs its download verification workflow. This is separate from the file watcher's more frequent disk-state reconciliation.
+Two background checks help keep the download list aligned with your actual files:
 
-## File watcher
+- **Download verification** runs every two hours by default.
+- The **file watcher** checks tracked files every ten minutes by default.
 
-Default scan schedule:
+These checks can detect missing files and, when enabled, obviously truncated files. WireLoft can also recover some same-folder renames.
 
-```text
-*/10 * * * *
-```
+See [[Downloads-and-File-Integrity]] for more details.
 
-The file watcher keeps the database's downloaded-file state aligned with disk. With file-size verification enabled, a file is considered suspicious/corrupted when it is empty or smaller than the size WireLoft recorded when the download completed.
+## Scheduler settings
 
-The watcher follows the path recorded for the download. It should not be treated as a general filesystem organizer: manually renaming or moving a managed file can make the original recorded path appear missing.
+The background scheduler is enabled by default. Disabling it stops normal automatic indexing, monitoring, verification, and scheduled download behavior after restart.
 
-## Cron syntax
+The default **Maximum workers** value is **15**. This controls how much general background work can run in parallel; download concurrency is controlled separately by **Concurrent downloads**.
 
-WireLoft's scheduled cron settings use five fields:
+Unless you are diagnosing a specific performance problem, leave the scheduler settings at their defaults.
+
+## Cron schedules
+
+Settings that use cron follow the UNIX five-field format:
 
 ```text
 minute hour day-of-month month day-of-week
@@ -135,22 +108,24 @@ Examples:
 
 ```text
 */15 * * * *    # every 15 minutes
-0 */6 * * *     # every 6 hours at minute 0
-0 3 * * *       # daily at 03:00
+0 */6 * * *     # every 6 hours
+0 3 * * *       # every day at 03:00
 0 8 * * 1,3     # Monday and Wednesday at 08:00
 ```
 
-Schedules use the WireLoft application timezone, configured with `TZ`.
+Schedules use WireLoft's configured timezone (`TZ`).
+
+WireLoft validates worker schedules against its Daily Wire request-pacing settings, so schedules that are unreasonably frequent may be rejected rather than creating constant upstream traffic.
 
 ## Tuning advice
 
-More frequent is not always better. Discovery and metadata jobs call external Daily Wire services; extremely aggressive schedules can increase remote request volume without materially improving the user experience.
+More frequent checks are rarely necessary. If you occasionally need a show updated immediately, use **Sync now** instead of making every show refresh much more often.
 
-Prefer targeted workers as designed:
+If you do tune automation:
 
-- keep general discovery moderate;
-- use the fast monitor for already-known publishing episodes;
-- use post-publication metadata intervals for titles/thumbnails that may settle later;
-- use **Sync now** for the occasional show that you need immediately.
+- keep general episode discovery moderate;
+- leave frequent monitoring to episodes that are actually still publishing;
+- keep the gradual metadata-refresh sequence for recently published episodes;
+- avoid increasing both scheduler concurrency and download concurrency without considering CPU, storage, and network capacity.
 
-See [[Settings]] for every exact configuration key and environment-variable equivalent.
+See [[Settings#automation]] for the exact configurable values.
