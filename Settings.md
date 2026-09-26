@@ -84,7 +84,9 @@ These settings are available under **Settings → Downloads**.
 | --- | --- | --- | --- |
 | `downloadSettings.downloadRoot` | `WL_DOWNLOAD_SETTINGS__DOWNLOAD_ROOT` | `<project>/downloads` | Root directory used for paths beginning with `/downloads/`. In the supplied Docker layout, set/use `/downloads` to target the mounted media volume. |
 | `downloadSettings.downloadMode` | `WL_DOWNLOAD_SETTINGS__DOWNLOAD_MODE` | `direct` | System default: `direct` or `temporary`. Local Media Profiles can inherit or override it. |
-| `downloadSettings.temporaryDownloadRoot` | `WL_DOWNLOAD_SETTINGS__TEMPORARY_DOWNLOAD_ROOT` | `<project>/downloads/.wireloft-temp` | Staging directory used by temporary download mode. It may be on different storage from the final library. |
+| `downloadSettings.temporaryDownloadRoot` | `WL_DOWNLOAD_SETTINGS__TEMPORARY_DOWNLOAD_ROOT` | `<download root>/.wireloft-temp` | Staging directory used by temporary download mode. When omitted, its default follows the download root; an explicit value stays independent. |
+| `downloadSettings.rssCacheRoot` | `WL_DOWNLOAD_SETTINGS__RSS_CACHE_ROOT` | `<download root>/.wireloft-rss-cache` | Root for media cached while fulfilling RSS requests. When omitted, its default follows the download root; an explicit value stays independent. |
+| `downloadSettings.rssCacheRetentionSeconds` | `WL_DOWNLOAD_SETTINGS__RSS_CACHE_RETENTION_SECONDS` | `604800` (7 days) | Retains cached RSS media for this long since it was last served. Expired files are cleaned at startup and while new cache entries are prepared. |
 | `downloadSettings.maxConcurrentDownloads` | `WL_DOWNLOAD_SETTINGS__MAX_CONCURRENT_DOWNLOADS` | `5` | Maximum downloads running at once. |
 | `downloadSettings.maxDownloadAttempts` | `WL_DOWNLOAD_SETTINGS__MAX_DOWNLOAD_ATTEMPTS` | `3` | Automatic attempts before a download is left failed. |
 | `downloadSettings.downloadTimeoutSeconds` | `WL_DOWNLOAD_SETTINGS__DOWNLOAD_TIMEOUT_SECONDS` | `600` | Timeout for one download attempt. |
@@ -127,7 +129,7 @@ These settings are available under **Settings → Automation**.
 
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
-| `scheduler.enabled` | `WL_SCHEDULER__ENABLED` | `true` | Enables automatic background work. |
+| `scheduler.enabled` | `WL_SCHEDULER__ENABLED` | `true` | Enables automatic indexing, monitoring and scheduled work. |
 | `scheduler.maxWorkers` | `WL_SCHEDULER__MAX_WORKERS` | `15` | Maximum general background tasks that may run in parallel. Download concurrency is controlled separately. |
 | `scheduler.stalledTaskTimeoutMinutes` | `WL_SCHEDULER__STALLED_TASK_TIMEOUT_MINUTES` | `20` | Cancels work whose progress has not changed for this long. |
 | `scheduler.defaultMaxRetries` | `WL_SCHEDULER__DEFAULT_MAX_RETRIES` | `3` | Default retry count for eligible background tasks. |
@@ -250,6 +252,7 @@ downloadSettings:
   downloadRoot: /downloads
   downloadMode: temporary
   temporaryDownloadRoot: /tmp/wireloft-downloads
+  rssCacheRoot: /tmp/wireloft-rss-cache
   maxConcurrentDownloads: 3
   filenameRestrictionMode: windows
 

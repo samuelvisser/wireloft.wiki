@@ -15,7 +15,7 @@ Show profiles can use:
 - 720p video;
 - audio only.
 
-A Show profile also has an **Available for** setting. This only controls where WireLoft offers the profile in the interface; it does not change the file itself.
+A Show profile also has an **Available for** setting. This controls where WireLoft offers the profile in the interface.
 
 ### Movie profiles
 
@@ -52,7 +52,7 @@ A simple show example is:
 A media-server-friendly series example is:
 
 ```jinja
-/downloads/TV Shows/{{ show_title }}/Season {{ season_index }}/{{ show_title }} - {{ episode_label }} - {{ title }}.ext
+/downloads/TV Shows/{{ show_title }}/Season {{ season_number }}/{{ show_title }} - {{ episode_label }} - {{ title }}.ext
 ```
 
 `.ext` is a WireLoft placeholder. It is replaced with the extension that matches the file WireLoft actually produces.
@@ -80,15 +80,9 @@ The Local Media Profile editor includes a variable picker and path preview. Use 
 
 ## Optional values and conditionals
 
-Some metadata, such as a season or date, may not exist for every item. Missing values are empty, so Jinja conditionals can omit the punctuation or folder that belongs with them.
+Some metadata, such as a release date, may not exist for every item. Missing values are empty, so Jinja conditionals can omit the punctuation or folder that belongs with them.
 
 Example:
-
-```jinja
-/downloads/{{ show_title }}/{% if season_name %}{{ season_name }}/{% endif %}{{ episode_title }}.ext
-```
-
-Or append a year only when one is known:
 
 ```jinja
 /downloads/{{ show_title }}/{{ episode_title }}{% if year %} ({{ year }}){% endif %}.ext
@@ -102,13 +96,18 @@ Or append a year only when one is known:
 | `show_title` | Show title |
 | `season` | Season slug, or empty when unavailable |
 | `season_name` | Season name, or empty when unavailable |
-| `season_index` | WireLoft season index, or empty when unavailable |
+| `season_index` | WireLoft's internal persistent season index |
+| `season_type` | `normal` or `extra` |
+| `season_number` | Stable media-library season number; Extras seasons use `0` |
 | `episode` | Episode slug |
 | `episode_title` | Episode title |
 | `title` | Episode title |
-| `episode_type` | Parsed episode type |
-| `episode_number` | Parsed episode number |
-| `episode_label` | Human-facing episode label without the type prefix; convenient but not guaranteed unique |
+| `dw_episode_number` | Raw episode number exactly as returned by The Daily Wire |
+| `episode_type` | `ep`, `ep-extra`, `aux`, or `trailer` |
+| `episode_extra_type` | `other` or `trailer` for attached episode extras; empty otherwise |
+| `episode_number` | The Daily Wire main episode number for `ep`/`ep-extra`, or WireLoft's show-global counter for `aux`/`trailer` |
+| `episode_sub_number` | The Daily Wire fractional/sub-episode number for `ep-extra`; empty otherwise |
+| `episode_label` | Canonical identifier label without the type prefix |
 | `episode_identifier` | Full WireLoft episode identifier; unique within the show |
 | `episode_published_date` | Publication date as `YYYY-MM-DD` |
 | `episode_published_time` | Publication time as `HH:MM:SS` |
@@ -123,16 +122,16 @@ Or append a year only when one is known:
 | `minute` | Minute value |
 | `second` | Second value |
 
-`season_index` is useful when a media server expects numbered season folders even if Daily Wire uses custom season names.
+`season_number` is the value intended for media-library season numbering. It ignores Daily Wire Extras collections and remains stable if another Extras season appears later. `season_index` is used by WireLoft to order the seasons themselves and is unique for a season within a show.
 
-Use `episode_label` when you want a clean human-facing filename. Use `episode_identifier` when the filename itself needs a guaranteed unique episode value.
+WireLoft preserves The Daily Wire's episode number for full episodes and attached episode extras. It only invents show-global numbers for auxiliary content and standalone show trailers. Extras seasons use `season_type == 'extra'` and `season_number == 0`, which is handy if you want specials to end up in a different 'Specials' directory, for example.
 
 ## Movies and extras
 
 Movie templates have two groups of values:
 
 - variables beginning with `movie_` always describe the parent movie;
-- variables without that prefix describe the actual item being downloaded, which can be either the main movie or a specific extra.
+- variables without that prefix describe the actual item being downloaded, which can be either the main movie or a specific movie extra.
 
 This makes it possible to keep all extras inside the movie's folder while giving each item its own filename.
 
@@ -142,7 +141,9 @@ Example:
 /downloads/Movies/{{ movie_title }}{% if movie_year %} ({{ movie_year }}){% endif %}/{{ media_type }} - {{ title }}.ext
 ```
 
-A movie template must use an item-specific value such as `{{ title }}`, `{{ slug }}`, or `{{ media_type }}` so the main movie and an extra cannot resolve to the same output path.
+A movie template must use an item-specific value such as `{{ title }}`, `{{ slug }}`, or `{{ media_type }}` so the main movie and an extra cannot resolve to the same output path.  
+WireLoft never overwrites existing files if the same output path is generated for multiple items, but it is
+still a case that should be avoided to make it obvious what content is in a file.
 
 ### Parent movie variables
 
@@ -174,7 +175,7 @@ These describe the main movie or the specific extra currently being downloaded:
 | `date`, `time`, `datetime` | Item date/time values |
 | `year`, `month`, `day`, `hour`, `minute`, `second` | Item date/time components |
 
-Daily Wire does not always provide every field for movie extras. Use conditionals around values that may be empty.
+The Daily Wire does not always provide every field for movie extras. Use conditionals around values that may be empty.
 
 ## Filename restrictions
 
