@@ -10,7 +10,7 @@ WireLoft can show downloads as:
 
 - **Queued** — waiting for a download slot;
 - **Downloading** — media is currently being transferred;
-- **Processing** — the download finished but local work such as MP4 remuxing is still happening;
+- **Processing** — the primary media transfer finished, but artwork, metadata, or final publication is still being completed;
 - **Downloaded** — the local file completed successfully;
 - **Cancelled** — the download was stopped;
 - **Error** — the attempt failed;
@@ -51,6 +51,8 @@ The system-wide defaults are:
 
 These are configured under **Settings → Downloads**.
 
+The concurrency limit applies to primary-media transfers. A completed transfer releases its slot while local processing continues; auxiliary downloads and expensive local work have separate bounded capacity.
+
 Higher concurrency is not always faster. Your internet connection, Daily Wire, CPU, FFmpeg work, and storage can all become bottlenecks.
 
 ## Direct and temporary download modes
@@ -59,11 +61,11 @@ WireLoft supports two ways of handling incomplete downloads.
 
 ### Save directly to downloads
 
-Download work happens in the destination area. This is the simpler option and is the system default.
+Download work happens in the destination area. This avoids a final publication copy. Remuxing and metadata embedding also happen on the destination filesystem.
 
 ### Save to temporary folder first
 
-Incomplete download and processing work stays in the configured temporary folder. The completed media is placed in its final library location only when it is ready.
+Incomplete download and processing work stays in the configured temporary folder. The completed media is placed in its final library location only when it is ready. In Docker, the default temporary folder is container-local so network-backed media libraries are only written during final publication.
 
 This is useful when a media server watches your final library and should never see partial files.
 

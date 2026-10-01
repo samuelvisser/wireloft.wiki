@@ -83,21 +83,22 @@ These settings are available under **Settings → Downloads**.
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
 | `downloadSettings.downloadRoot` | `WL_DOWNLOAD_SETTINGS__DOWNLOAD_ROOT` | `<project>/downloads` | Root directory used for paths beginning with `/downloads/`. In the supplied Docker layout, set/use `/downloads` to target the mounted media volume. |
-| `downloadSettings.downloadMode` | `WL_DOWNLOAD_SETTINGS__DOWNLOAD_MODE` | `direct` | System default: `direct` or `temporary`. Local Media Profiles can inherit or override it. |
-| `downloadSettings.temporaryDownloadRoot` | `WL_DOWNLOAD_SETTINGS__TEMPORARY_DOWNLOAD_ROOT` | `<download root>/.wireloft-temp` | Staging directory used by temporary download mode. When omitted, its default follows the download root; an explicit value stays independent. |
+| `downloadSettings.downloadMode` | `WL_DOWNLOAD_SETTINGS__DOWNLOAD_MODE` | `temporary` | System default: stage downloads in the temporary folder before publishing them. Local Media Profiles can inherit or override it. |
+| `downloadSettings.temporaryDownloadRoot` | `WL_DOWNLOAD_SETTINGS__TEMPORARY_DOWNLOAD_ROOT` | system temp directory (`/tmp/wireloft-downloads` in Docker) | Staging directory used by temporary download mode. Keeping this on local storage avoids repeated remux/metadata I/O against a network media library. |
 | `downloadSettings.rssCacheRoot` | `WL_DOWNLOAD_SETTINGS__RSS_CACHE_ROOT` | `<download root>/.wireloft-rss-cache` | Root for media cached while fulfilling RSS requests. When omitted, its default follows the download root; an explicit value stays independent. |
 | `downloadSettings.rssCacheRetentionSeconds` | `WL_DOWNLOAD_SETTINGS__RSS_CACHE_RETENTION_SECONDS` | `604800` (7 days) | Retains cached RSS media for this long since it was last served. Expired files are cleaned at startup and while new cache entries are prepared. |
-| `downloadSettings.maxConcurrentDownloads` | `WL_DOWNLOAD_SETTINGS__MAX_CONCURRENT_DOWNLOADS` | `5` | Maximum downloads running at once. |
+| `downloadSettings.maxConcurrentDownloads` | `WL_DOWNLOAD_SETTINGS__MAX_CONCURRENT_DOWNLOADS` | `5` | Maximum primary-media transfers running at once. Their slots are released while post-processing continues. |
 | `downloadSettings.maxDownloadAttempts` | `WL_DOWNLOAD_SETTINGS__MAX_DOWNLOAD_ATTEMPTS` | `3` | Automatic attempts before a download is left failed. |
 | `downloadSettings.downloadTimeoutSeconds` | `WL_DOWNLOAD_SETTINGS__DOWNLOAD_TIMEOUT_SECONDS` | `600` | Timeout for one download attempt. |
 | `downloadSettings.filenameRestrictionMode` | `WL_DOWNLOAD_SETTINGS__FILENAME_RESTRICTION_MODE` | `windows` | Filename compatibility: `unrestricted`, `windows`, or `restricted`. |
 | `downloadSettings.remuxVideoToMp4` | `WL_DOWNLOAD_SETTINGS__REMUX_VIDEO_TO_MP4` | `true` | Repackage compatible downloaded video into MP4 without re-encoding. |
 | `downloadSettings.ffmpegPath` | `WL_DOWNLOAD_SETTINGS__FFMPEG_PATH` | `ffmpeg` | FFmpeg executable used for MP4 remuxing. |
+| `downloadSettings.verifyDownloadsCronEnabled` | `WL_DOWNLOAD_SETTINGS__VERIFY_DOWNLOADS_CRON_ENABLED` | `true` | Enables the periodic download-verification cron schedule. |
 | `downloadSettings.verifyDownloadsCron` | `WL_DOWNLOAD_SETTINGS__VERIFY_DOWNLOADS_CRON` | `0 */2 * * *` | Schedule for periodic download verification; every two hours by default. |
 
 ### Direct versus temporary mode
 
-**Direct** is the simple default. **Temporary** keeps incomplete download/processing work in the temporary folder and publishes the completed media into the final library at the end.
+**Temporary** is the default. It keeps incomplete download and processing work in the local temporary folder and publishes the completed media into the final library at the end. This is especially useful when `/downloads` is SMB, NFS, or other network storage because remuxing and metadata embedding otherwise rewrite the full media file across the network. **Direct** writes and processes media in the destination instead.
 
 Temporary mode is useful when a media server watches the destination and should never see partial files. See [[Downloads-and-File-Integrity]] and [[Local-Media-Profiles]].
 
@@ -113,7 +114,8 @@ Temporary mode is useful when a media server watches the destination and should 
 
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
-| `fileWatcher.enabled` | `WL_FILE_WATCHER__ENABLED` | `true` | Periodically checks tracked completed files. |
+| `fileWatcher.enabled` | `WL_FILE_WATCHER__ENABLED` | `true` | Enables file-watcher behavior, including non-cron triggers. |
+| `fileWatcher.scanCronEnabled` | `WL_FILE_WATCHER__SCAN_CRON_ENABLED` | `true` | Enables the periodic file-watcher cron schedule. |
 | `fileWatcher.scanCron` | `WL_FILE_WATCHER__SCAN_CRON` | `*/10 * * * *` | File watcher schedule; every ten minutes by default. |
 | `fileWatcher.verifyFileSize` | `WL_FILE_WATCHER__VERIFY_FILE_SIZE` | `true` | Marks an empty or unexpectedly smaller completed file as corrupted. |
 
@@ -139,8 +141,11 @@ These settings are available under **Settings → Automation**.
 
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
+| `newEpisodeSchedule.findEpisodesCronEnabled` | `WL_NEW_EPISODE_SCHEDULE__FIND_EPISODES_CRON_ENABLED` | `true` | Enables the recurring new-episode discovery schedule. |
 | `newEpisodeSchedule.findEpisodesCron` | `WL_NEW_EPISODE_SCHEDULE__FIND_EPISODES_CRON` | `*/30 * * * *` | Checks managed shows for new episodes every 30 minutes. |
+| `newEpisodeSchedule.monitorPendingEpisodeCronEnabled` | `WL_NEW_EPISODE_SCHEDULE__MONITOR_PENDING_EPISODE_CRON_ENABLED` | `true` | Enables recurring monitoring for episodes that are not final yet. |
 | `newEpisodeSchedule.monitorPendingEpisodeCron` | `WL_NEW_EPISODE_SCHEDULE__MONITOR_PENDING_EPISODE_CRON` | `*/2 * * * *` | Rechecks known episodes that are scheduled, live, processing, or otherwise not final. |
+| `newEpisodeSchedule.monitorNoUsableMediaEpisodeCronEnabled` | `WL_NEW_EPISODE_SCHEDULE__MONITOR_NO_USABLE_MEDIA_EPISODE_CRON_ENABLED` | `true` | Enables recurring checks for episodes without usable media. |
 | `newEpisodeSchedule.monitorNoUsableMediaEpisodeCron` | `WL_NEW_EPISODE_SCHEDULE__MONITOR_NO_USABLE_MEDIA_EPISODE_CRON` | `*/20 * * * *` | Rechecks episodes that temporarily have no usable Daily Wire media. |
 | `newEpisodeSchedule.metadataRefreshIntervals` | `WL_NEW_EPISODE_SCHEDULE__METADATA_REFRESH_INTERVALS` | `15m,30m,1h,3h,6h,24h,3d` | Follow-up metadata refreshes after publication. |
 
